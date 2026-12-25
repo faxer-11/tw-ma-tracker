@@ -1,0 +1,40 @@
+name: daily-update
+on:
+  schedule:
+    - cron: "30 7 * * 1-5"    # 台灣時間 15:30
+    - cron: "0 10 * * 1-5"    # 18:00 再跑一次補漏
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: daily-update
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python update.py
+      - name: 儲存歷史資料
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f data/closes.json.gz ]; then
+            git add data/closes.json.gz
+            git diff --cached --quiet || (git commit -m "更新收盤資料" && git push)
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
