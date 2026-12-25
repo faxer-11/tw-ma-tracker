@@ -1,6 +1,7 @@
 """第二頁：加權指數 K 線 + 全市場站上 20/60/240 日均線比例。"""
 import json, os
 from datetime import date
+import trend
 
 MAS = (20, 60, 240)
 
@@ -71,7 +72,7 @@ PAGE = """<!DOCTYPE html>
 body{font-family:system-ui,"Noto Sans TC",sans-serif;max-width:1300px;margin:0 auto;padding:16px;color:#1c2333}
 h1{font-size:1.35rem}h2{font-size:1rem;margin:28px 0 8px}.s{overflow-x:auto}.c{position:relative;min-width:900px}small{color:#667}
 </style></head><body>
-<p><a href="index.html">→ 四線結構頁</a></p>
+<p><a href="index.html">→ 四線結構頁</a>　<a href="trend.html">→ 多空排列頁</a></p>
 <h1>台股市場寬度：站上 20 / 60 / 240 日線比例</h1><p id="meta"></p>
 <h2>① 加權指數與均線（月高低點、均線交叉、收盤穿越均線）</h2><div class="s"><div class="c" style="height:480px"><canvas id="a"></canvas></div></div>
 <h2>② 全市場站上均線比例</h2><div class="s"><div class="c" style="height:400px"><canvas id="b"></canvas></div></div>
@@ -112,6 +113,7 @@ new Chart("b",{type:"line",data:{labels:L,datasets:[
 
 def render(cache, index, show, now):
     rows = compute(cache, index, show)
+    trend.render(cache, index, rows, show, now)
     if not rows:
         return
     os.makedirs("site", exist_ok=True)

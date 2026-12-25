@@ -128,7 +128,7 @@ h1{font-size:1.35rem}h2{font-size:1rem;margin:28px 0 8px}
 .k{display:flex;gap:12px;flex-wrap:wrap}.k div{border:1px solid #dde1ea;border-radius:8px;padding:10px 16px}
 .k b{display:block;font-size:1.5rem}.c{position:relative;height:340px}small{color:#667}
 </style></head><body>
-<p><a href="breadth.html">→ 站上 20/60/240 日線比例頁</a></p>
+<p><a href="breadth.html">→ 站上 20/60/240 日線比例頁</a>　<a href="trend.html">→ 多空排列與淨上漲頁</a></p>
 <h1>台股季線結構追蹤：短線修復是否延伸至 MA60？</h1><p id="meta"></p>__WARN__<div class="k" id="kpi"></div>
 <h2>① 四線結構佔比（100% 堆疊）</h2><div class="c"><canvas id="a"></canvas></div>
 <h2>② 多頭：四線（實線）vs 三線（虛線）</h2><div class="c"><canvas id="b"></canvas></div>
