@@ -2,10 +2,11 @@
 import gzip, json, os, re, sys, time
 from datetime import datetime, timedelta, timezone
 import requests
+import breadth
 
 CACHE = "data/closes.json.gz"
 SHOW = 125          # 圖上顯示的交易日數（約半年）
-NEED = SHOW + 59    # 加上 MA60 暖機
+NEED = SHOW + 239   # 加上 MA240 暖機
 BUDGET = 65 * 60    # 單次最多抓 65 分鐘，沒抓完下次接續
 TZ = timezone(timedelta(hours=8))
 S = requests.Session()
@@ -68,7 +69,7 @@ def update_cache():
     today, have, partial = now.date(), 0, []
     start = time.monotonic()
     try:
-        while have < NEED and (today - d).days < 450:
+        while have < NEED and (today - d).days < 700:
             k = d.isoformat()
             if d.weekday() < 5 or k in cache:
                 if k not in cache:
@@ -127,6 +128,7 @@ h1{font-size:1.35rem}h2{font-size:1rem;margin:28px 0 8px}
 .k{display:flex;gap:12px;flex-wrap:wrap}.k div{border:1px solid #dde1ea;border-radius:8px;padding:10px 16px}
 .k b{display:block;font-size:1.5rem}.c{position:relative;height:340px}small{color:#667}
 </style></head><body>
+<p><a href="breadth.html">→ 站上 20/60/240 日線比例頁</a></p>
 <h1>台股季線結構追蹤：短線修復是否延伸至 MA60？</h1><p id="meta"></p>__WARN__<div class="k" id="kpi"></div>
 <h2>① 四線結構佔比（100% 堆疊）</h2><div class="c"><canvas id="a"></canvas></div>
 <h2>② 多頭：四線（實線）vs 三線（虛線）</h2><div class="c"><canvas id="b"></canvas></div>
@@ -160,11 +162,17 @@ def render(rows):
         f.write(html)
 
 if __name__ == "__main__":
+    try:    # 指數先抓（次數少），避免排在大量查詢之後被限流
+        index = breadth.index_history(get_json, time.sleep, datetime.now(TZ).date())
+    except Exception as e:
+        print("加權指數抓取失敗，本次略過第二頁：", e)
+        index = {}
     cache, partial = update_cache()
     rows = compute(cache)
     if not rows:
         sys.exit("歷史資料還不到60個交易日：請稍後再按一次 Run workflow")
     render(rows)
+    breadth.render(cache, index, SHOW, f"{datetime.now(TZ):%Y-%m-%d %H:%M}")
     print("完成，最新資料日", rows[-1]["d"], "母體", rows[-1]["n"])
     if partial:
         print("注意，以下日期只取得單一市場，未採用：", partial)
