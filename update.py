@@ -6,19 +6,22 @@ import requests
 CACHE = "data/closes.json.gz"
 SHOW = 125          # 圖上顯示的交易日數（約半年）
 NEED = SHOW + 59    # 加上 MA60 暖機
+BUDGET = 65 * 60    # 單次最多抓 65 分鐘，沒抓完下次接續
 TZ = timezone(timedelta(hours=8))
 S = requests.Session()
 S.headers["User-Agent"] = "Mozilla/5.0 (daily breadth tracker)"
 
 def get_json(url, params):
-    for i in range(4):
+    for wait in (30, 120, 300, 600, None):   # 被限流時逐步拉長等待
         try:
             r = S.get(url, params=params, timeout=30)
             r.raise_for_status()
             return r.json()
         except (requests.RequestException, ValueError) as e:
-            print("retry", url, e)
-            time.sleep(15 * (i + 1))
+            print("retry", url, e, flush=True)
+            if wait is None:
+                break
+            time.sleep(wait)
     raise RuntimeError(f"抓取失敗: {url} {params}")
 
 def parse(payload, code_key, close_key):
@@ -44,10 +47,10 @@ def parse(payload, code_key, close_key):
 def fetch_day(d):
     tw = get_json("https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX",
                   {"date": d.strftime("%Y%m%d"), "type": "ALLBUT0999", "response": "json"})
-    time.sleep(3)
+    time.sleep(6)
     otc = get_json("https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes",
                    {"date": d.strftime("%Y/%m/%d"), "response": "json"})
-    time.sleep(3)
+    time.sleep(6)
     a = parse(tw, "證券代號", "收盤價") if str(tw.get("date", "")) == d.strftime("%Y%m%d") else {}
     # 櫃買回傳日期須與查詢日一致，避免拿到別天資料
     od = str(otc.get("date", "")).replace("/", "")
@@ -63,12 +66,20 @@ def update_cache():
     now = datetime.now(TZ)
     d = now.date() if now.hour >= 15 else now.date() - timedelta(1)
     today, have, partial = now.date(), 0, []
+    start = time.monotonic()
     try:
         while have < NEED and (today - d).days < 450:
             k = d.isoformat()
             if d.weekday() < 5 or k in cache:
                 if k not in cache:
-                    a, b = fetch_day(d)
+                    if time.monotonic() - start > BUDGET:
+                        print("本次時間用完，已存檔，下次接續")
+                        break
+                    try:
+                        a, b = fetch_day(d)
+                    except RuntimeError as e:
+                        print(e, "\n交易所暫時拒絕連線，已存檔，下次接續")
+                        break
                     print(k, "上市", len(a), "上櫃", len(b), flush=True)
                     if len(a) > 500 and len(b) > 400:
                         cache[k] = {**a, **b}
@@ -116,7 +127,7 @@ h1{font-size:1.35rem}h2{font-size:1rem;margin:28px 0 8px}
 .k{display:flex;gap:12px;flex-wrap:wrap}.k div{border:1px solid #dde1ea;border-radius:8px;padding:10px 16px}
 .k b{display:block;font-size:1.5rem}.c{position:relative;height:340px}small{color:#667}
 </style></head><body>
-<h1>台股季線結構追蹤：短線修復是否延伸至 MA60？</h1><p id="meta"></p><div class="k" id="kpi"></div>
+<h1>台股季線結構追蹤：短線修復是否延伸至 MA60？</h1><p id="meta"></p>__WARN__<div class="k" id="kpi"></div>
 <h2>① 四線結構佔比（100% 堆疊）</h2><div class="c"><canvas id="a"></canvas></div>
 <h2>② 多頭：四線（實線）vs 三線（虛線）</h2><div class="c"><canvas id="b"></canvas></div>
 <h2>③ 空頭：四線（實線）vs 三線（虛線）</h2><div class="c"><canvas id="c"></canvas></div>
@@ -144,7 +155,7 @@ line("c","s4","s3","#0b6e4f","#3cc99a","rgba(60,201,154,.18)");
 
 def render(rows):
     os.makedirs("site", exist_ok=True)
-    html = PAGE.replace("__DATA__", json.dumps(rows)).replace("__NOW__", f"{datetime.now(TZ):%Y-%m-%d %H:%M}")
+    html = PAGE.replace("__WARN__", "" if len(rows) >= SHOW else "<p><b>歷史資料補抓中，圖表尚未滿半年。</b></p>").replace("__DATA__", json.dumps(rows)).replace("__NOW__", f"{datetime.now(TZ):%Y-%m-%d %H:%M}")
     with open("site/index.html", "w", encoding="utf-8") as f:
         f.write(html)
 
@@ -152,7 +163,7 @@ if __name__ == "__main__":
     cache, partial = update_cache()
     rows = compute(cache)
     if not rows:
-        sys.exit("沒有足夠資料，未產生網頁")
+        sys.exit("歷史資料還不到60個交易日：請稍後再按一次 Run workflow")
     render(rows)
     print("完成，最新資料日", rows[-1]["d"], "母體", rows[-1]["n"])
     if partial:
