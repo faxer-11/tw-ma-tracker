@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -26,12 +26,19 @@ jobs:
       - run: python update.py
       - name: 儲存歷史資料
         if: always()
+        continue-on-error: true    # 存檔失敗也照常發布網頁
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -f data/closes.json.gz ]; then
             git add data/closes.json.gz
-            git diff --cached --quiet || (git commit -m "更新收盤資料" && git push)
+            if ! git diff --cached --quiet; then
+              git commit -m "更新收盤資料"
+              for i in 1 2 3; do
+                git pull --rebase --autostash && git push && break
+                sleep 10
+              done
+            fi
           fi
       - uses: actions/upload-pages-artifact@v3
         with:
